@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistema de Tickets | Carl's Jr.</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+ <!-- PANTALLA DE ACCESO Y REGISTRO -->
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-header-brand">
+        <img src="/IMG/LOGOCARLS.jpg" alt="Carl's Jr." class="login-logo-img" />
+        <h1 class="login-title">Sistema De Tickets</h1>
+        <p class="login-subtitle">Acceso por perfil • Sucursales • Departamentos • Admin</p>
+      </div>
+
+      <!-- SELECTOR LOGIN / REGISTRO -->
+      <div class="auth-switch">
+        <button type="button" class="auth-tab active" id="btnShowLogin">Iniciar sesión</button>
+        <button type="button" class="auth-tab" id="btnShowRegister">Registrarse</button>
+      </div>
+
+      <!-- FORMULARIO LOGIN -->
+      <form id="formLogin" class="login-form">
+        <div class="field">
+          <label for="loginUsuario">Usuario</label>
+          <input type="text" id="loginUsuario" placeholder="Ej. admin, suc_centro, resp_mant" required />
+        </div>
+
+        <div class="field">
+          <label for="loginPassword">Contraseña</label>
+          <div class="password-wrapper">
+            <input type="password" id="loginPassword" placeholder="Password" required />
+            <button type="button" class="toggle-password-btn" id="btnToggleLoginPass" aria-label="Mostrar u ocultar contraseña" title="Mostrar contraseña">
+              <!-- Ojo abierto (visible por defecto) -->
+              <svg id="iconEyeOpen" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                <circle cx="12" cy="12" r="3"></circle>
+              </svg>
+              <!-- Ojo tachado (oculto por defecto) -->
+              <svg id="iconEyeClosed" class="hidden" xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                <line x1="1" y1="1" x2="23" y2="23"></line>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <p id="loginError" class="alert alert-error hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block">Iniciar sesión</button>
+      </form>
+
+      <!-- FORMULARIO REGISTRO -->
+      <form id="formRegister" class="login-form hidden">
+        <div class="field">
+          <label for="regNombre">Nombre completo *</label>
+          <input type="text" id="regNombre" placeholder="Ej. Juan Pérez" required />
+        </div>
+
+        <div class="field">
+          <label for="regUsuario">Usuario *</label>
+          <input type="text" id="regUsuario" placeholder="Ej. suc_manzanillo" required />
+        </div>
+
+        <div class="field">
+          <label for="regPassword">Contraseña *</label>
+          <input type="password" id="regPassword" placeholder="Crea una contraseña" required />
+        </div>
+
+        <div class="field">
+          <label for="regRol">Tipo de cuenta *</label>
+          <select id="regRol" required>
+            <option value="sucursal">Sucursal</option>
+            <option value="responsable">Responsable de departamento</option>
+          </select>
+        </div>
+
+        <div class="field" id="regCampoSucursal">
+          <label for="regSucursal">Sucursal *</label>
+          <select id="regSucursal" required>
+            <option value="">Selecciona sucursal</option>
+          </select>
+        </div>
+
+        <div class="field hidden" id="regCampoDepto">
+          <label for="regDepto">Departamento *</label>
+          <select id="regDepto"></select>
+        </div>
+
+        <p id="regMsg" class="alert hidden"></p>
+        <button type="submit" class="btn btn-primary btn-block">Crear cuenta</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- APLICACIÓN PRINCIPAL -->
+  <div id="appShell" class="hidden">
+    <header class="topbar">
+      <div class="container topbar-content">
+        <div class="brand">
+          <span class="brand-badge" id="appBrandBadge">CJ</span>
+          <div>
+            <h1>Gestión de Tickets</h1>
+            <p id="sessionInfo">Sesión activa</p>
+          </div>
+        </div>
+
+        <nav class="tabs" role="tablist">
+          <button class="tab-btn active" data-tab="tab-tickets">Tickets</button>
+          <button class="tab-btn" data-tab="tab-nuevo" id="btnTabNuevo">Levantar Ticket</button>
+          <button class="tab-btn hidden" data-tab="tab-admin" id="btnTabAdmin">Deptos., Sucursales y Usuarios</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" class="notif-btn" id="btnNotif" title="Notificaciones">
+            🔔 <span id="notifBadge" class="notif-badge hidden">0</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm" id="btnLogout">Salir</button>
+        </div>
+      </div>
+
+      <!-- PANEL DE NOTIFICACIONES -->
+      <div id="notifPanel" class="notif-panel hidden">
+        <div class="notif-header">
+          <strong>Notificaciones</strong>
+          <button type="button" class="link-btn" id="btnMarcarLeidas">Marcar leídas</button>
+        </div>
+        <ul id="notifList" class="notif-list"></ul>
+      </div>
+    </header>
+
+    <main class="container main-content">
+      <!-- PESTAÑA 1: TICKETS Y SEGUIMIENTO -->
+      <section id="tab-tickets" class="tab-panel active">
+        <div class="card">
+          <div class="card-header">
+            <h2 id="ticketsTitle">Solicitudes y seguimiento</h2>
+            <p id="ticketsSubtitle">Filtra por folio, sucursal, departamento o estado. Haz clic en una tarjeta para ver su historial.</p>
+          </div>
+
+          <!-- BARRA DE KPIs, REFRESCO Y EXPORTACIÓN CSV -->
+          <div class="kpi-bar" id="kpiBar">
+            <button type="button" class="kpi-card active-kpi" data-kpi-estado="">
+              <span class="kpi-label">Visibles</span>
+              <strong class="kpi-value" id="kpiTotal">0</strong>
+            </button>
+            <button type="button" class="kpi-card kpi-pendiente" data-kpi-estado="Pendiente">
+              <span class="kpi-label">Pendientes</span>
+              <strong class="kpi-value" id="kpiPendiente">0</strong>
+            </button>
+            <button type="button" class="kpi-card kpi-proceso" data-kpi-estado="En proceso">
+              <span class="kpi-label">En proceso</span>
+              <strong class="kpi-value" id="kpiProceso">0</strong>
+            </button>
+            <button type="button" class="kpi-card kpi-cerrado" data-kpi-estado="Cerrado">
+              <span class="kpi-label">Cerrados</span>
+              <strong class="kpi-value" id="kpiCerrado">0</strong>
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRefrescarTickets" title="Actualizar tickets desde Google Sheets">
+              Actualizar
+            </button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnExportarCsv">Exportar CSV</button>
+          </div>
+
+          <div class="filters-grid">
+            <input type="text" id="filtroFolio" placeholder="Buscar por folio o título..." />
+
+            <select id="filtroSucursal">
+              <option value="">Todas las sucursales</option>
+            </select>
+
+            <select id="filtroDepto"></select>
+
+            <select id="filtroEstado">
+              <option value="">Todos los estados</option>
+              <option value="Pendiente">Pendiente</option>
+              <option value="Aprobado">Aprobado</option>
+              <option value="Rechazado">Rechazado</option>
+              <option value="En proceso">En proceso</option>
+              <option value="Atendido">Atendido</option>
+              <option value="Cerrado">Cerrado</option>
+            </select>
+          </div>
+
+          <div id="gridTickets" class="cards-grid"></div>
+        </div>
+
+        <!-- PANEL DETALLE E HISTORIAL -->
+        <div id="panelDetalle" class="card detail-card hidden">
+          <div class="detail-header">
+            <div>
+              <span id="detFolio" class="folio-tag"></span>
+              <h3 id="detTitulo"></h3>
+              <p id="detMeta" class="muted"></p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarDetalle">Cerrar</button>
+          </div>
+
+          <!-- REASIGNACIÓN DE DEPARTAMENTO Y PRIORIDAD (ADMINISTRADOR) -->
+          <div id="adminReasignacionBox" class="reassign-box hidden">
+            <div class="form-grid" style="align-items: end;">
+              <div class="field">
+                <label for="reasignarDepto">Departamento asignado</label>
+                <select id="reasignarDepto"></select>
+              </div>
+              <div class="field">
+                <label for="reasignarPrioridad">Prioridad</label>
+                <select id="reasignarPrioridad">
+                  <option value="Baja">Baja</option>
+                  <option value="Media">Media</option>
+                  <option value="Alta">Alta</option>
+                </select>
+              </div>
+              <div class="field">
+                <button type="button" class="btn btn-secondary" id="btnGuardarReasignacion">Guardar cambios</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="detail-block">
+            <h4>Descripción del problema</h4>
+            <p id="detDescripcion" class="detail-text"></p>
+          </div>
+
+          <div class="detail-block">
+            <h4>Evidencias</h4>
+            <div id="detEvidencias" class="preview-grid"></div>
+          </div>
+
+          <!-- ACCIONES DE APROBACIÓN / RECHAZO (ADMINISTRADOR) -->
+          <div id="adminApprovalBox" class="approval-box hidden">
+            <h4>Revisión de Administrador</h4>
+            <p class="muted">Aprueba para enviar al departamento correspondiente o rechaza indicando el motivo.</p>
+            <input type="text" id="obsAprobacion" placeholder="Observación de aprobación o motivo de rechazo..." />
+            <div class="approval-actions">
+              <button type="button" class="btn btn-approve" id="btnAprobarTicket">Aprobar ticket</button>
+              <button type="button" class="btn btn-reject" id="btnRechazarTicket">Rechazar ticket</button>
+            </div>
+          </div>
+
+          <div class="detail-block">
+            <h4>Historial de seguimiento</h4>
+            <ul id="detHistorial" class="timeline"></ul>
+          </div>
+
+          <!-- ACTUALIZAR ESTADO (RESPONSABLE / ADMIN) -->
+          <form id="formSeguimiento" class="followup-form hidden">
+            <h4>Actualizar estado y agregar observación</h4>
+            <div class="followup-grid">
+              <select id="nuevoEstado">
+                <option value="Pendiente">Pendiente</option>
+                <option value="Aprobado">Aprobado</option>
+                <option value="Rechazado">Rechazado</option>
+                <option value="En proceso">En proceso</option>
+                <option value="Atendido">Atendido</option>
+                <option value="Cerrado">Cerrado</option>
+              </select>
+
+              <input type="text" id="obsSeguimiento" placeholder="Observación o avance de atención..." required />
+            </div>
+            <button type="submit" class="btn btn-primary">Guardar en historial</button>
+          </form>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 2: CREAR TICKET -->
+      <section id="tab-nuevo" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Nueva solicitud</h2>
+            <p>Al registrarse, el ticket entra en estado <strong>Pendiente</strong> para revisión del Administrador.</p>
+          </div>
+
+          <form id="formTicket" class="form-grid">
+            <div class="field">
+              <label for="sucursal">Sucursal solicitante *</label>
+              <select id="sucursal" name="sucursal" required>
+                <option value="">Selecciona una sucursal</option>
+              </select>
+            </div>
+
+            <div class="field">
+              <label for="departamento">Departamento destino *</label>
+              <select id="departamento" name="departamento" required></select>
+            </div>
+
+            <div class="field">
+              <label for="prioridad">Prioridad *</label>
+              <select id="prioridad" name="prioridad" required>
+                <option value="Media" selected>Media</option>
+                <option value="Alta">Alta</option>
+                <option value="Baja">Baja</option>
+              </select>
+            </div>
+
+            <div class="field field-full">
+              <label for="titulo">Título / Motivo *</label>
+              <input type="text" id="titulo" name="titulo" required placeholder="Ej. Falla en KDS de cocina o solicitud de insumos" />
+            </div>
+
+            <div class="field field-full">
+              <label for="descripcion">Descripción del problema *</label>
+              <textarea id="descripcion" name="descripcion" rows="4" required placeholder="Detalla qué ocurre, dónde pasa, desde cuándo y el impacto en la operación..."></textarea>
+            </div>
+
+            <div class="field field-full">
+              <label for="evidencias">Evidencias (imágenes o PDF)</label>
+              <div class="upload-box">
+                <input type="file" id="evidencias" name="evidencias" accept="image/*,.pdf" multiple />
+                <p class="upload-hint">Adjunta fotos, capturas o documentos de soporte.</p>
+              </div>
+              <div id="previewEvidencias" class="preview-grid"></div>
+            </div>
+
+            <div class="field field-full form-actions">
+              <button type="reset" class="btn btn-secondary" id="btnLimpiar">Limpiar</button>
+              <button type="submit" class="btn btn-primary">Registrar ticket</button>
+            </div>
+          </form>
+
+          <div id="alertaCreacion" class="alert hidden"></div>
+        </div>
+      </section>
+
+      <!-- PESTAÑA 3: DEPARTAMENTOS, SUCURSALES Y USUARIOS (SOLO ADMIN) -->
+      <section id="tab-admin" class="tab-panel">
+        <div class="admin-grid">
+          <!-- COLUMNA DEPARTAMENTOS -->
+          <div class="card">
+            <div class="card-header section-header-row">
+              <div>
+                <h2>Departamentos</h2>
+                <p>Administra áreas y responsables.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnToggleFormDepto">+ Nuevo depto.</button>
+            </div>
+
+            <form id="formNuevoDepto" class="inline-admin-form hidden">
+              <div class="field">
+                <label for="nuevoDeptoNombre">Nombre del departamento *</label>
+                <input type="text" id="nuevoDeptoNombre" placeholder="Ej. Sistemas, RH..." required />
+              </div>
+              <div class="field">
+                <label for="nuevoDeptoResp">Responsable asignado *</label>
+                <input type="text" id="nuevoDeptoResp" placeholder="Ej. Carlos Mendoza" required />
+              </div>
+              <div class="field">
+                <label for="nuevoDeptoLogo">Logo del área (opcional)</label>
+                <input type="file" id="nuevoDeptoLogo" accept="image/*" />
+                <div id="previewNuevoDeptoLogo" class="logo-preview-box hidden"></div>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCancelarDepto">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">Guardar departamento</button>
+              </div>
+            </form>
+
+            <div id="listaDeptos" class="admin-list"></div>
+          </div>
+
+          <!-- COLUMNA SUCURSALES -->
+          <div class="card">
+            <div class="card-header section-header-row">
+              <div>
+                <h2>Sucursales</h2>
+                <p>Administra sucursales activas.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnToggleFormSucursal">+ Nueva sucursal</button>
+            </div>
+
+            <form id="formNuevaSucursal" class="inline-admin-form hidden">
+              <div class="field">
+                <label for="nuevaSucursalNombre">Nombre de la sucursal *</label>
+                <input type="text" id="nuevaSucursalNombre" placeholder="Ej. Colima Norte, Sendero..." required />
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCancelarSucursal">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">Guardar sucursal</button>
+              </div>
+            </form>
+
+            <div id="listaSucursales" class="admin-list"></div>
+          </div>
+
+          <!-- COLUMNA USUARIOS -->
+          <div class="card">
+            <div class="card-header section-header-row">
+              <div>
+                <h2>Usuarios y permisos</h2>
+                <p>Perfiles registrados en el sistema.</p>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm" id="btnToggleFormUsuario">+ Nuevo usuario</button>
+            </div>
+
+            <form id="formNuevoUsuario" class="inline-admin-form hidden">
+              <div class="field">
+                <label for="adminUserNombre">Nombre completo *</label>
+                <input type="text" id="adminUserNombre" placeholder="Ej. Gerente Tercer Anillo" required />
+              </div>
+              <div class="field">
+                <label for="adminUserLogin">Usuario *</label>
+                <input type="text" id="adminUserLogin" placeholder="Ej. suc_tercer" required />
+              </div>
+              <div class="field">
+                <label for="adminUserPass">Contraseña *</label>
+                <input type="password" id="adminUserPass" placeholder="Contraseña inicial" required />
+              </div>
+              <div class="field">
+                <label for="adminUserRol">Rol *</label>
+                <select id="adminUserRol" required>
+                  <option value="sucursal">Sucursal</option>
+                  <option value="responsable">Responsable de departamento</option>
+                  <option value="admin">Administrador</option>
+                </select>
+              </div>
+              <div class="field" id="adminCampoSucursal">
+                <label for="adminUserSucursal">Sucursal *</label>
+                <select id="adminUserSucursal"></select>
+              </div>
+              <div class="field hidden" id="adminCampoDepto">
+                <label for="adminUserDepto">Departamento *</label>
+                <select id="adminUserDepto"></select>
+              </div>
+              <div class="form-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="btnCancelarUsuario">Cancelar</button>
+                <button type="submit" class="btn btn-primary btn-sm">Guardar usuario</button>
+              </div>
+            </form>
+
+            <div id="listaUsuarios" class="admin-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- MODAL EDITAR DEPARTAMENTO -->
+  <div id="modalEditarDepto" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Editar departamento</h3>
+        <button type="button" class="modal-close" id="btnCerrarModalDepto">✕</button>
+      </div>
+      <form id="formEditarDepto" class="modal-form">
+        <div class="field">
+          <label for="editDeptoNombre">Nombre del departamento *</label>
+          <input type="text" id="editDeptoNombre" required />
+        </div>
+        <div class="field">
+          <label for="editDeptoResp">Responsable asignado *</label>
+          <input type="text" id="editDeptoResp" required />
+        </div>
+        <div class="field">
+          <label for="editDeptoLogo">Cambiar logo del área (opcional)</label>
+          <input type="file" id="editDeptoLogo" accept="image/*" />
+          <div id="previewEditDeptoLogo" class="logo-preview-box hidden"></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelarModalDepto">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR SUCURSAL -->
+  <div id="modalEditarSucursal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Editar sucursal</h3>
+        <button type="button" class="modal-close" id="btnCerrarModalSucursal">✕</button>
+      </div>
+      <form id="formEditarSucursal" class="modal-form">
+        <div class="field">
+          <label for="editSucursalNombre">Nombre de la sucursal *</label>
+          <input type="text" id="editSucursalNombre" required />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelarModalSucursal">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL EDITAR USUARIO -->
+  <div id="modalEditarUsuario" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Editar usuario</h3>
+        <button type="button" class="modal-close" id="btnCerrarModalUsuario">✕</button>
+      </div>
+      <form id="formEditarUsuario" class="modal-form">
+        <div class="field">
+          <label for="editUserNombre">Nombre completo *</label>
+          <input type="text" id="editUserNombre" required />
+        </div>
+        <div class="field">
+          <label for="editUserRol">Rol *</label>
+          <select id="editUserRol" required>
+            <option value="sucursal">Sucursal</option>
+            <option value="responsable">Responsable de departamento</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="field" id="editCampoSucursal">
+          <label for="editUserSucursal">Sucursal asignada *</label>
+          <select id="editUserSucursal"></select>
+        </div>
+        <div class="field hidden" id="editCampoDepto">
+          <label for="editUserDepto">Departamento asignado *</label>
+          <select id="editUserDepto"></select>
+        </div>
+        <div class="field">
+          <label for="editUserPass">Nueva contraseña (opcional)</label>
+          <input type="password" id="editUserPass" placeholder="Déjala en blanco para mantener la actual" />
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" id="btnCancelarModalUsuario">Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar cambios</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CONFIRMAR ELIMINACIÓN -->
+  <div id="modalConfirmarEliminar" class="modal-backdrop hidden">
+    <div class="modal-card modal-confirm">
+      <div class="modal-header">
+        <h3>Confirmar eliminación</h3>
+        <button type="button" class="modal-close" id="btnCerrarModalEliminar">✕</button>
+      </div>
+      <p id="confirmEliminarTexto" class="confirm-text"></p>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="btnCancelarEliminar">Cancelar</button>
+        <button type="button" class="btn btn-reject" id="btnConfirmarEliminar">Sí, eliminar</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="syncIndicator" class="sync-bar hidden" role="status" aria-live="polite">
+    <span class="spinner"></span>
+    <span id="syncText">Sincronizando con Google Sheets...</span>
+  </div>
+
+  <!-- MODAL VISOR DE EVIDENCIA -->
+  <div id="modalVisorEvidencia" class="modal-backdrop hidden">
+    <div class="modal-card" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 id="visorEvidenciaTitulo">Evidencia</h3>
+        <button type="button" class="modal-close" id="btnCerrarVisorEvidencia">✕</button>
+      </div>
+      <div id="visorEvidenciaContenido" style="display: grid; place-items: center; max-height: 70vh; overflow: auto;"></div>
+      <div class="modal-actions">
+        <a id="visorEvidenciaEnlace" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-secondary btn-sm">Abrir en pestaña nueva</a>
+        <button type="button" class="btn btn-primary btn-sm" id="btnListoVisorEvidencia">Cerrar</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>
