@@ -1,0 +1,275 @@
+.upload-box {
+  border: 1.5px dashed #d6d3cb;
+  border-radius: 8px;
+  padding: 12px;
+  background: #faf9f6;
+}
+
+.upload-hint {
+  margin-top: 6px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.preview-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.preview-item {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px;
+  background: #fff;
+  font-size: 0.78rem;
+}
+
+.preview-item img {
+  width: 100%;
+  height: 85px;
+  object-fit: cover;
+  border-radius: 6px;
+  margin-bottom: 6px;
+}
+
+.preview-file-box {
+  height: 85px;
+  display: grid;
+  place-items: center;
+  background: #f4f4f5;
+  border-radius: 6px;
+  font-weight: 700;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+
+.preview-item img,
+#detEvidencias img {
+  cursor: zoom-in;
+  transition: transform 0.14s ease, opacity 0.14s ease;
+}
+
+.preview-item img:hover,
+#detEvidencias img:hover {
+  transform: scale(1.02);
+  opacity: 0.95;
+}
+
+#visorEvidenciaContenido img {
+  max-width: 100%;
+  max-height: 65vh;
+  object-fit: contain;
+  border-radius: 8px;
+}
+
+.logo-preview-box {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #faf9f6;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.logo-preview-box img {
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 2px;
+}
+
+.hist-evidencias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+  align-items: center;
+}
+
+.hist-evidencia-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.hist-thumb {
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: 6px;
+  cursor: zoom-in;
+  flex-shrink: 0;
+}
+
+.sr-only-file {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.obs-attach-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.obs-attach-bar input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.attach-clip-btn {
+  position: relative;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--brand-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.attach-clip-btn:hover {
+  background: var(--accent-star-soft);
+  border-color: var(--accent-star);
+  transform: translateY(-1px);
+}
+
+.attach-clip-btn.has-files {
+  background: var(--brand-dark);
+  color: #ffffff;
+  border-color: var(--brand-dark);
+}
+
+.attach-count {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.followup-grid {
+  display: grid;
+  grid-template-columns: minmax(170px, 1fr) minmax(0, 2.4fr);
+  gap: 10px;
+  align-items: center;
+}
+
+/* Cuando el select de estado está oculto (ej. perfil Sucursal), la barra ocupa todo el ancho */
+.followup-grid > select.hidden + .obs-attach-bar,
+.followup-grid:has(> select.hidden) {
+  grid-template-columns: 1fr;
+}
+
+.followup-form .obs-attach-bar {
+  width: 100%;
+  max-width: 100%;
+}
+
+/* Si quieres que el botón "Guardar en historial" no se estire a todo el ancho */
+.followup-form > button[type="submit"] {
+  align-self: center;
+}
+
+@media (max-width: 768px) {
+  .followup-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .followup-form > button[type="submit"] {
+    align-self: stretch;
+  }
+}
+
+.followup-inline-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.followup-estado-select {
+  flex: 0 0 175px;
+  width: auto;
+  height: 42px;
+}
+
+.followup-inline-row .obs-attach-bar {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.followup-inline-row .obs-attach-bar input[type="text"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 42px;
+}
+
+.followup-inline-row .attach-clip-btn {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+}
+
+.followup-submit-btn {
+  height: 42px;
+  padding: 0 18px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .followup-inline-row {
+    flex-wrap: wrap;
+  }
+
+  .followup-estado-select {
+    flex: 1 1 100%;
+  }
+
+  .followup-inline-row .obs-attach-bar {
+    flex: 1 1 100%;
+    flex-wrap: wrap;
+  }
+
+  .followup-inline-row .obs-attach-bar input[type="text"] {
+    flex: 1 1 calc(100% - 54px);
+  }
+
+  .followup-submit-btn {
+    width: 100%;
+  }
+}

@@ -4,6 +4,12 @@ let sucursalEditandoId = null;
 let usuarioEditandoIndex = null;
 let accionConfirmarEliminar = null;
 
+function leerCredencialAdminActual() {
+  return typeof window.obtenerCredencialAdminSesion === "function"
+    ? window.obtenerCredencialAdminSesion() || ""
+    : "";
+}
+
 const modalEditarDepto = document.getElementById("modalEditarDepto");
 const formEditarDepto = document.getElementById("formEditarDepto");
 
@@ -27,10 +33,10 @@ function editarDepto(id) {
   const inputLogo = document.getElementById("editDeptoLogo");
   if (inputLogo) inputLogo.value = "";
   renderPreviewLogoDepto(
-  "previewEditDeptoLogo",
-  depto.logoUrl || "",
-  depto.logoUrl ? "Logo actual del departamento" : ""
-);
+    "previewEditDeptoLogo",
+    depto.logoUrl || "",
+    depto.logoUrl ? "Logo actual del departamento" : ""
+  );
   modalEditarDepto.classList.remove("hidden");
 }
 
@@ -94,6 +100,7 @@ const formEditarSucursal = document.getElementById("formEditarSucursal");
 function cerrarModalSucursal() {
   sucursalEditandoId = null;
   formEditarSucursal.reset();
+  renderPreviewLogoDepto("previewEditSucursalLogo", "");
   modalEditarSucursal.classList.add("hidden");
 }
 
@@ -107,6 +114,15 @@ function editarSucursal(id) {
 
   sucursalEditandoId = suc.id;
   document.getElementById("editSucursalNombre").value = suc.nombre;
+
+  const inputLogo = document.getElementById("editSucursalLogo");
+  if (inputLogo) inputLogo.value = "";
+  renderPreviewLogoDepto(
+    "previewEditSucursalLogo",
+    suc.logoUrl || "",
+    suc.logoUrl ? "Logo actual de la sucursal" : ""
+  );
+
   modalEditarSucursal.classList.remove("hidden");
 }
 
@@ -121,6 +137,13 @@ formEditarSucursal.addEventListener("submit", async (e) => {
 
     const nuevoNombre = document.getElementById("editSucursalNombre").value.trim();
     if (!nuevoNombre) return;
+
+    const inputLogoEdit = document.getElementById("editSucursalLogo");
+    let logoData = null;
+    if (inputLogoEdit && inputLogoEdit.files && inputLogoEdit.files[0]) {
+      logoData = await leerArchivo(inputLogoEdit.files[0]);
+      suc.logoUrl = logoData.dataUrl || suc.logoUrl || "";
+    }
 
     const nombreAnterior = suc.nombre;
     suc.nombre = nuevoNombre;
@@ -144,7 +167,15 @@ formEditarSucursal.addEventListener("submit", async (e) => {
     renderTarjetasTickets();
 
     if (API_URL) {
-      await enviarAccionAPI({ accion: "editarSucursal", sucursal: suc, nombreAnterior });
+      const resp = await enviarAccionAPI({
+        accion: "editarSucursal",
+        sucursal: { ...suc, logoData },
+        nombreAnterior
+      });
+      if (resp && resp.ok && resp.logoUrl) {
+        suc.logoUrl = resp.logoUrl;
+        renderAdminPanel();
+      }
     }
   });
 });
@@ -172,7 +203,8 @@ document.getElementById("btnCancelarModalUsuario").addEventListener("click", cer
 
 function editarUsuario(index) {
   if (!sesion || sesion.rol !== "admin") return;
-  const u = usuarios[index];
+  const lista = Array.isArray(window.usuarios) ? window.usuarios : usuarios;
+  const u = lista[index];
   if (!u) return;
 
   usuarioEditandoIndex = index;
@@ -195,7 +227,8 @@ formEditarUsuario.addEventListener("submit", async (e) => {
   const btnGuardar = formEditarUsuario.querySelector('button[type="submit"]');
 
   await ejecutarConCarga(btnGuardar, "Guardando...", "Guardando cambios de usuario...", async () => {
-    const u = usuarios[usuarioEditandoIndex];
+    const lista = Array.isArray(window.usuarios) ? window.usuarios : usuarios;
+    const u = lista[usuarioEditandoIndex];
     if (!u) return;
 
     const nuevoNombre = document.getElementById("editUserNombre").value.trim();
@@ -206,19 +239,47 @@ formEditarUsuario.addEventListener("submit", async (e) => {
 
     if (!nuevoNombre) return;
 
-    const eraLaSesionActual = sesion && sesion.usuario.toLowerCase() === u.usuario.toLowerCase();
+    const eraLaSesionActual =
+      sesion && String(sesion.usuario || "").toLowerCase() === String(u.usuario || "").toLowerCase();
+    const payloadUsuario = {
+      usuario: u.usuario,
+      nombre: nuevoNombre,
+      rol: rolValido,
+      sucursal: nuevaSucursal,
+      departamento: nuevoDepto
+    };
+    const passLimpia = nuevaPass && nuevaPass.trim() ? nuevaPass.trim() : "";
+    if (passLimpia) {
+      payloadUsuario.pass = passLimpia;
+    }
+
+    const adminPassActual = leerCredencialAdminActual();
+    if (API_URL && !adminPassActual) {
+      alert("Tu credencial de administrador en sesión no está disponible. Vuelve a iniciar sesión.");
+      return;
+    }
+
+    if (API_URL) {
+      await enviarAccionAPI({
+        accion: "editarUsuario",
+        adminUsuario: sesion.usuario,
+        adminPass: adminPassActual,
+        usuario: payloadUsuario
+      });
+    }
+
     u.nombre = nuevoNombre;
     u.rol = rolValido;
     u.sucursal = nuevaSucursal;
     u.departamento = nuevoDepto;
-    if (nuevaPass && nuevaPass.trim()) {
-      u.pass = nuevaPass.trim();
-    }
 
     cerrarModalUsuario();
 
     if (eraLaSesionActual) {
-      sesion = u;
+      sesion = { ...sesion, ...payloadUsuario };
+      if (passLimpia && typeof window.actualizarCredencialAdminSesion === "function") {
+        window.actualizarCredencialAdminSesion(passLimpia);
+      }
       const rolTexto = {
         admin: "Administrador",
         sucursal: `Sucursal (${sesion.sucursal})`,
@@ -233,11 +294,10 @@ formEditarUsuario.addEventListener("submit", async (e) => {
       renderNotificaciones();
     }
 
-    renderAdminPanel();
-
-    if (API_URL) {
-      await enviarAccionAPI({ accion: "editarUsuario", usuario: u });
+    if (API_URL && typeof sincronizarUsuariosAdminSiAplica === "function") {
+      await sincronizarUsuariosAdminSiAplica();
     }
+    renderAdminPanel();
   });
 });
 
@@ -259,7 +319,7 @@ document.getElementById("btnCerrarModalEliminar").addEventListener("click", cerr
 document.getElementById("btnCancelarEliminar").addEventListener("click", cerrarModalEliminar);
 
 btnConfirmarEliminar.addEventListener("click", async () => {
-  await ejecutarConCarga(btnConfirmarEliminar, "Eliminando...", "Eliminando registro en Google Sheets...", async () => {
+  await ejecutarConCarga(btnConfirmarEliminar, "Eliminando...", "Eliminando registro en Supabase...", async () => {
     if (typeof accionConfirmarEliminar === "function") {
       const fn = accionConfirmarEliminar;
       cerrarModalEliminar();
@@ -320,10 +380,11 @@ function eliminarSucursal(id) {
 
 function eliminarUsuario(index) {
   if (!sesion || sesion.rol !== "admin") return;
-  const u = usuarios[index];
+  const lista = Array.isArray(window.usuarios) ? window.usuarios : usuarios;
+  const u = lista[index];
   if (!u) return;
 
-  if (sesion.usuario.toLowerCase() === u.usuario.toLowerCase()) {
+  if (String(sesion.usuario || "").toLowerCase() === String(u.usuario || "").toLowerCase()) {
     alert("No puedes eliminar el usuario con el que tienes sesión iniciada.");
     return;
   }
@@ -331,11 +392,30 @@ function eliminarUsuario(index) {
   abrirConfirmacionEliminar(
     `¿Seguro que deseas eliminar al usuario "${u.nombre}" (@${u.usuario})? Perderá el acceso al sistema.`,
     async () => {
-      usuarios.splice(index, 1);
-      renderAdminPanel();
-      if (API_URL) {
-        await enviarAccionAPI({ accion: "eliminarUsuario", usuario: u.usuario });
+      const adminPassActual = leerCredencialAdminActual();
+      if (API_URL && !adminPassActual) {
+        alert("Tu credencial de administrador en sesión no está disponible. Vuelve a iniciar sesión.");
+        return;
       }
+
+      if (API_URL) {
+        await enviarAccionAPI({
+          accion: "eliminarUsuario",
+          adminUsuario: sesion.usuario,
+          adminPass: adminPassActual,
+          usuario: u.usuario
+        });
+        if (typeof sincronizarUsuariosAdminSiAplica === "function") {
+          await sincronizarUsuariosAdminSiAplica();
+        } else {
+          lista.splice(index, 1);
+          window.usuarios = usuarios = lista;
+        }
+      } else {
+        lista.splice(index, 1);
+        window.usuarios = usuarios = lista;
+      }
+      renderAdminPanel();
     }
   );
 }
@@ -354,6 +434,7 @@ document.getElementById("btnToggleFormDepto").addEventListener("click", () => {
 });
 document.getElementById("btnCancelarDepto").addEventListener("click", () => {
   formNuevoDepto.reset();
+  renderPreviewLogoDepto("previewNuevoDeptoLogo", "");
   formNuevoDepto.classList.add("hidden");
 });
 
@@ -362,7 +443,7 @@ formNuevoDepto.addEventListener("submit", async (e) => {
   if (!sesion || sesion.rol !== "admin") return;
   const btnGuardar = formNuevoDepto.querySelector('button[type="submit"]');
 
-  await ejecutarConCarga(btnGuardar, "Guardando...", "Guardando departamento en Google Sheets...", async () => {
+  await ejecutarConCarga(btnGuardar, "Guardando...", "Guardando departamento en Supabase...", async () => {
     const nombre = document.getElementById("nuevoDeptoNombre").value.trim();
     const responsable = document.getElementById("nuevoDeptoResp").value.trim();
     if (!nombre) return;
@@ -390,6 +471,7 @@ formNuevoDepto.addEventListener("submit", async (e) => {
 
     departamentos.push(nuevoDepto);
     formNuevoDepto.reset();
+    renderPreviewLogoDepto("previewNuevoDeptoLogo", "");
     formNuevoDepto.classList.add("hidden");
     cargarSelectsDepartamentos();
     actualizarLogoAreaHeader(document.getElementById("filtroDepto")?.value || "");
@@ -412,6 +494,7 @@ document.getElementById("btnToggleFormSucursal").addEventListener("click", () =>
 });
 document.getElementById("btnCancelarSucursal").addEventListener("click", () => {
   formNuevaSucursal.reset();
+  renderPreviewLogoDepto("previewNuevaSucursalLogo", "");
   formNuevaSucursal.classList.add("hidden");
 });
 
@@ -420,7 +503,7 @@ formNuevaSucursal.addEventListener("submit", async (e) => {
   if (!sesion || sesion.rol !== "admin") return;
   const btnGuardar = formNuevaSucursal.querySelector('button[type="submit"]');
 
-  await ejecutarConCarga(btnGuardar, "Guardando...", "Guardando sucursal en Google Sheets...", async () => {
+  await ejecutarConCarga(btnGuardar, "Guardando...", "Guardando sucursal en Supabase...", async () => {
     const nombre = document.getElementById("nuevaSucursalNombre").value.trim();
     if (!nombre) return;
 
@@ -429,19 +512,34 @@ formNuevaSucursal.addEventListener("submit", async (e) => {
       return;
     }
 
+    const inputLogoNuevo = document.getElementById("nuevaSucursalLogo");
+    let logoData = null;
+    let logoUrlLocal = "";
+    if (inputLogoNuevo && inputLogoNuevo.files && inputLogoNuevo.files[0]) {
+      logoData = await leerArchivo(inputLogoNuevo.files[0]);
+      logoUrlLocal = logoData.dataUrl || "";
+    }
+
     const nuevaSucursal = {
       id: Date.now(),
-      nombre
+      nombre,
+      logoUrl: logoUrlLocal,
+      logoData
     };
 
     sucursales.push(nuevaSucursal);
     formNuevaSucursal.reset();
+    renderPreviewLogoDepto("previewNuevaSucursalLogo", "");
     formNuevaSucursal.classList.add("hidden");
     cargarSelectsSucursales();
     renderAdminPanel();
 
     if (API_URL) {
-      await enviarAccionAPI({ accion: "crearSucursal", sucursal: nuevaSucursal });
+      const resp = await enviarAccionAPI({ accion: "crearSucursal", sucursal: nuevaSucursal });
+      if (resp && resp.ok && resp.logoUrl) {
+        nuevaSucursal.logoUrl = resp.logoUrl;
+        renderAdminPanel();
+      }
     }
   });
 });
@@ -472,7 +570,7 @@ formNuevoUsuario.addEventListener("submit", async (e) => {
   if (!sesion || sesion.rol !== "admin") return;
   const btnGuardar = formNuevoUsuario.querySelector('button[type="submit"]');
 
-  await ejecutarConCarga(btnGuardar, "Guardando...", "Registrando usuario en Google Sheets...", async () => {
+  await ejecutarConCarga(btnGuardar, "Guardando...", "Registrando usuario en Supabase...", async () => {
     const nombre = document.getElementById("adminUserNombre").value.trim();
     const usuario = document.getElementById("adminUserLogin").value.trim().toLowerCase();
     const pass = document.getElementById("adminUserPass").value;
@@ -480,22 +578,42 @@ formNuevoUsuario.addEventListener("submit", async (e) => {
     const sucursal = rol === "sucursal" ? document.getElementById("adminUserSucursal").value : "";
     const departamento = rol === "responsable" ? document.getElementById("adminUserDepto").value : "";
 
-    if (usuarios.some((u) => u.usuario.toLowerCase() === usuario)) {
+    const lista = Array.isArray(window.usuarios) ? window.usuarios : usuarios;
+    if (lista.some((u) => String(u.usuario || "").toLowerCase() === usuario)) {
       alert("Ese usuario ya existe.");
       return;
     }
 
     const nuevoUsuario = { usuario, pass, nombre, rol, sucursal, departamento };
 
-    usuarios.push(nuevoUsuario);
+    if (API_URL) {
+      const adminPassActual = leerCredencialAdminActual();
+      if (!adminPassActual) {
+        alert("Tu credencial de administrador en sesión no está disponible. Vuelve a iniciar sesión.");
+        return;
+      }
+      await enviarAccionAPI({
+        accion: "registrarUsuario",
+        esAdmin: true,
+        adminUsuario: sesion.usuario,
+        adminPass: adminPassActual,
+        usuario: nuevoUsuario
+      });
+      if (typeof sincronizarUsuariosAdminSiAplica === "function") {
+        await sincronizarUsuariosAdminSiAplica();
+      } else {
+        lista.push({ usuario, nombre, rol, sucursal, departamento });
+        window.usuarios = usuarios = lista;
+      }
+    } else {
+      lista.push({ usuario, nombre, rol, sucursal, departamento });
+      window.usuarios = usuarios = lista;
+    }
+
     formNuevoUsuario.reset();
     adminUserRol.dispatchEvent(new Event("change"));
     formNuevoUsuario.classList.add("hidden");
     renderAdminPanel();
-
-    if (API_URL) {
-      await enviarAccionAPI({ accion: "registrarUsuario", usuario: nuevoUsuario });
-    }
   });
 });
 
@@ -538,6 +656,33 @@ if (inputEditDeptoLogo) {
     }
     const data = await leerArchivo(file);
     renderPreviewLogoDepto("previewEditDeptoLogo", data.dataUrl, `Nuevo logo: ${file.name}`);
+  });
+}
+
+const inputNuevaSucursalLogo = document.getElementById("nuevaSucursalLogo");
+if (inputNuevaSucursalLogo) {
+  inputNuevaSucursalLogo.addEventListener("change", async () => {
+    const file = inputNuevaSucursalLogo.files && inputNuevaSucursalLogo.files[0];
+    if (!file) {
+      renderPreviewLogoDepto("previewNuevaSucursalLogo", "");
+      return;
+    }
+    const data = await leerArchivo(file);
+    renderPreviewLogoDepto("previewNuevaSucursalLogo", data.dataUrl, `Archivo seleccionado: ${file.name}`);
+  });
+}
+
+const inputEditSucursalLogo = document.getElementById("editSucursalLogo");
+if (inputEditSucursalLogo) {
+  inputEditSucursalLogo.addEventListener("change", async () => {
+    const file = inputEditSucursalLogo.files && inputEditSucursalLogo.files[0];
+    if (!file) {
+      const actual = sucursales.find((s) => String(s.id) === String(sucursalEditandoId));
+      renderPreviewLogoDepto("previewEditSucursalLogo", actual?.logoUrl || "", "Logo actual de la sucursal");
+      return;
+    }
+    const data = await leerArchivo(file);
+    renderPreviewLogoDepto("previewEditSucursalLogo", data.dataUrl, `Nuevo logo: ${file.name}`);
   });
 }
 
@@ -587,9 +732,13 @@ function renderAdminPanel() {
     sucursales.forEach((s) => {
       const div = document.createElement("div");
       div.className = "admin-item";
+      const miniaturaLogo = s.logoUrl
+        ? `<img src="${escapeHtml(s.logoUrl)}" alt="${escapeHtml(s.nombre)}" style="width:28px;height:28px;object-fit:cover;border-radius:6px;vertical-align:middle;margin-right:8px;" />`
+        : "";
+
       div.innerHTML = `
         <div>
-          <strong>${escapeHtml(s.nombre)}</strong>
+          ${miniaturaLogo}<strong>${escapeHtml(s.nombre)}</strong>
         </div>
         <div class="admin-actions"></div>
       `;
@@ -615,15 +764,28 @@ function renderAdminPanel() {
 
   if (contUsers) {
     contUsers.innerHTML = "";
-    usuarios.forEach((u, index) => {
+    const listaUsuarios = Array.isArray(window.usuarios) ? window.usuarios : usuarios;
+    const logoCarls = typeof LOGO_CARLS_JR !== "undefined" ? LOGO_CARLS_JR : "/IMG/LOGOCARLS.jpg";
+
+    if (!listaUsuarios.length) {
+      contUsers.innerHTML = `<div class="muted">Sin usuarios cargados (verifica tu sesión de administrador).</div>`;
+      return;
+    }
+
+    listaUsuarios.forEach((u, index) => {
       const alcance = u.sucursal || u.departamento || "Global";
-      const esUsuarioActual = Boolean(sesion && sesion.usuario.toLowerCase() === u.usuario.toLowerCase());
+      const esUsuarioActual = Boolean(
+        sesion && String(sesion.usuario || "").toLowerCase() === String(u.usuario || "").toLowerCase()
+      );
+      const avatarAdmin = u.rol === "admin"
+        ? `<img src="${escapeHtml(logoCarls)}" alt="Carl's Jr." class="user-role-logo" />`
+        : "";
 
       const div = document.createElement("div");
       div.className = "admin-item";
       div.innerHTML = `
         <div>
-          <strong>${escapeHtml(u.nombre)}</strong> <span class="muted">(@${escapeHtml(u.usuario)})</span><br/>
+          ${avatarAdmin}<strong>${escapeHtml(u.nombre)}</strong> <span class="muted">(@${escapeHtml(u.usuario)})</span><br/>
           <span class="muted">Rol: ${escapeHtml(u.rol)} • Alcance: ${escapeHtml(alcance)}</span>
         </div>
         <div class="admin-actions"></div>
@@ -651,4 +813,67 @@ function renderAdminPanel() {
       contUsers.appendChild(div);
     });
   }
+}
+
+// --- MENÚ "OPCIONES" EN MÓVIL PARA CUENTAS Y DEPARTAMENTOS ---
+const btnOpcionesAdmin = document.getElementById("btnOpcionesAdmin");
+const menuOpcionesAdmin = document.getElementById("menuOpcionesAdmin");
+const adminSeccionActual = document.getElementById("adminSeccionActual");
+const adminCardsMovil = document.querySelectorAll("#tab-admin .admin-section-card[data-admin-section]");
+const adminOptionItems = document.querySelectorAll("#menuOpcionesAdmin .admin-option-item");
+
+const NOMBRES_SECCION_ADMIN = {
+  departamentos: "Departamentos",
+  sucursales: "Sucursales",
+  usuarios: "Usuarios y permisos"
+};
+
+function cerrarMenuOpcionesAdmin() {
+  if (!menuOpcionesAdmin || !btnOpcionesAdmin) return;
+  menuOpcionesAdmin.classList.add("hidden");
+  btnOpcionesAdmin.setAttribute("aria-expanded", "false");
+}
+
+function seleccionarSeccionAdminMovil(target) {
+  const seccionValida = NOMBRES_SECCION_ADMIN[target] ? target : "departamentos";
+
+  adminCardsMovil.forEach((card) => {
+    card.classList.toggle("is-mobile-active", card.dataset.adminSection === seccionValida);
+  });
+
+  adminOptionItems.forEach((item) => {
+    item.classList.toggle("active", item.dataset.adminTarget === seccionValida);
+  });
+
+  if (adminSeccionActual) {
+    adminSeccionActual.textContent = NOMBRES_SECCION_ADMIN[seccionValida];
+  }
+}
+
+if (btnOpcionesAdmin && menuOpcionesAdmin) {
+  seleccionarSeccionAdminMovil("departamentos");
+
+  btnOpcionesAdmin.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const seAbre = menuOpcionesAdmin.classList.contains("hidden");
+    menuOpcionesAdmin.classList.toggle("hidden", !seAbre);
+    btnOpcionesAdmin.setAttribute("aria-expanded", String(seAbre));
+  });
+
+  adminOptionItems.forEach((item) => {
+    item.addEventListener("click", () => {
+      seleccionarSeccionAdminMovil(item.dataset.adminTarget);
+      cerrarMenuOpcionesAdmin();
+    });
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".admin-mobile-menu-wrap")) {
+      cerrarMenuOpcionesAdmin();
+    }
+  });
+
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 820) cerrarMenuOpcionesAdmin();
+  });
 }

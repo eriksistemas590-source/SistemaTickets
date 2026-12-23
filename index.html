@@ -4,14 +4,19 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sistema de Tickets | Carl's Jr.</title>
-  <link rel="stylesheet" href="styles.css" />
+  <!-- <link rel="stylesheet" href="styles.css" />-->
+  <link rel="stylesheet" href="css/tokens.css" />
+  <link rel="stylesheet" href="css/layout.css" />
+  <link rel="stylesheet" href="css/tickets.css" />
+  <link rel="stylesheet" href="css/evidencias.css" />
+  <link rel="stylesheet" href="css/overlays.css" />
 </head>
 <body>
- <!-- PANTALLA DE ACCESO Y REGISTRO -->
+  <!-- PANTALLA DE ACCESO Y REGISTRO -->
   <section id="loginScreen" class="login-screen">
     <div class="login-card">
       <div class="login-header-brand">
-        <img src="/IMG/LOGOCARLS.jpg" alt="Carl's Jr." class="login-logo-img" />
+        <img src="IMG/LOGOCARLS.jpg" alt="Carl's Jr." class="login-logo-img" />
         <h1 class="login-title">Sistema De Tickets</h1>
         <p class="login-subtitle">Acceso por perfil • Sucursales • Departamentos • Admin</p>
       </div>
@@ -107,18 +112,29 @@
           </div>
         </div>
 
-        <nav class="tabs" role="tablist">
-          <button class="tab-btn active" data-tab="tab-tickets">Tickets</button>
-          <button class="tab-btn" data-tab="tab-nuevo" id="btnTabNuevo">Levantar Ticket</button>
-          <button class="tab-btn hidden" data-tab="tab-admin" id="btnTabAdmin">Deptos., Sucursales y Usuarios</button>
-        </nav>
-
         <div class="topbar-actions">
           <button type="button" class="notif-btn" id="btnNotif" title="Notificaciones">
             🔔 <span id="notifBadge" class="notif-badge hidden">0</span>
           </button>
           <button type="button" class="btn btn-secondary btn-sm" id="btnLogout">Salir</button>
+          <button
+            type="button"
+            class="hamburger-btn"
+            id="btnMenuHamburguesa"
+            aria-label="Abrir menú de navegación"
+            aria-expanded="false"
+            aria-controls="navTabs"
+          >
+            ☰
+          </button>
         </div>
+
+        <nav class="tabs" id="navTabs" role="tablist">
+          <button class="tab-btn active" data-tab="tab-tickets">Tickets</button>
+          <button class="tab-btn" data-tab="tab-nuevo" id="btnTabNuevo">Levantar Ticket</button>
+          <button class="tab-btn hidden" data-tab="tab-admin" id="btnTabAdmin">Cuentas y Departamentos</button>
+          <button class="tab-btn hidden" data-tab="tab-papelera" id="btnTabPapelera">Papelera</button>
+        </nav>
       </div>
 
       <!-- PANEL DE NOTIFICACIONES -->
@@ -135,53 +151,81 @@
       <!-- PESTAÑA 1: TICKETS Y SEGUIMIENTO -->
       <section id="tab-tickets" class="tab-panel active">
         <div class="card">
-          <div class="card-header">
-            <h2 id="ticketsTitle">Solicitudes y seguimiento</h2>
-            <p id="ticketsSubtitle">Filtra por folio, sucursal, departamento o estado. Haz clic en una tarjeta para ver su historial.</p>
+          <div class="card-header section-header-row" style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div>
+              <h2 id="ticketsTitle">Solicitudes y seguimiento</h2>
+              <p id="ticketsSubtitle">Filtra por folio, sucursal, departamento o estado. Haz clic en una tarjeta para ver su historial.</p>
+            </div>
+            <div class="desktop-toolbar-actions" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnRefrescarTicketsDesktop" onclick="document.getElementById('btnRefrescarTickets')?.click()" title="Actualizar tickets desde Supabase">
+                Actualizar
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportarCsvDesktop" onclick="document.getElementById('btnExportarCsv')?.click()">
+                Exportar Excel
+              </button>
+            </div>
           </div>
 
-          <!-- BARRA DE KPIs, REFRESCO Y EXPORTACIÓN CSV -->
-          <div class="kpi-bar" id="kpiBar">
-            <button type="button" class="kpi-card active-kpi" data-kpi-estado="">
-              <span class="kpi-label">Visibles</span>
-              <strong class="kpi-value" id="kpiTotal">0</strong>
+          <!-- BARRA COMPACTA MÓVIL: FILTROS, REFRESCO Y EXPORTACIÓN -->
+          <div class="mobile-filters-toolbar">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm mobile-filters-toggle"
+              id="btnToggleFiltrosMovil"
+              aria-expanded="false"
+              aria-controls="panelFiltrosMovil"
+            >
+              Filtros
             </button>
-            <button type="button" class="kpi-card kpi-pendiente" data-kpi-estado="Pendiente">
-              <span class="kpi-label">Pendientes</span>
-              <strong class="kpi-value" id="kpiPendiente">0</strong>
-            </button>
-            <button type="button" class="kpi-card kpi-proceso" data-kpi-estado="En proceso">
-              <span class="kpi-label">En proceso</span>
-              <strong class="kpi-value" id="kpiProceso">0</strong>
-            </button>
-            <button type="button" class="kpi-card kpi-cerrado" data-kpi-estado="Cerrado">
-              <span class="kpi-label">Cerrados</span>
-              <strong class="kpi-value" id="kpiCerrado">0</strong>
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnRefrescarTickets" title="Actualizar tickets desde Google Sheets">
-              Actualizar
-            </button>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnExportarCsv">Exportar CSV</button>
+            <div class="mobile-toolbar-actions">
+              <button type="button" class="btn btn-secondary btn-sm" id="btnRefrescarTickets" title="Actualizar tickets desde Supabase">
+                Actualizar
+              </button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnExportarCsv">Exportar Excel</button>
+            </div>
           </div>
 
-          <div class="filters-grid">
-            <input type="text" id="filtroFolio" placeholder="Buscar por folio o título..." />
+          <!-- CONTENEDOR COLAPSABLE EN MÓVIL (SIEMPRE VISIBLE EN ESCRITORIO) -->
+          <div id="panelFiltrosMovil" class="mobile-filters-panel">
+            <!-- BARRA DE KPIs -->
+            <div class="kpi-bar" id="kpiBar">
+              <button type="button" class="kpi-card active-kpi" data-kpi-estado="">
+                <span class="kpi-label">Visibles</span>
+                <strong class="kpi-value" id="kpiTotal">0</strong>
+              </button>
+              <button type="button" class="kpi-card kpi-pendiente" data-kpi-estado="Pendiente">
+                <span class="kpi-label">Pendientes</span>
+                <strong class="kpi-value" id="kpiPendiente">0</strong>
+              </button>
+              <button type="button" class="kpi-card kpi-proceso" data-kpi-estado="En proceso">
+                <span class="kpi-label">En proceso</span>
+                <strong class="kpi-value" id="kpiProceso">0</strong>
+              </button>
+              <button type="button" class="kpi-card kpi-cerrado" data-kpi-estado="Cerrado">
+                <span class="kpi-label">Cerrados</span>
+                <strong class="kpi-value" id="kpiCerrado">0</strong>
+              </button>
+            </div>
 
-            <select id="filtroSucursal">
-              <option value="">Todas las sucursales</option>
-            </select>
+            <div class="filters-grid">
+              <input type="text" id="filtroFolio" placeholder="Buscar por folio o título..." />
 
-            <select id="filtroDepto"></select>
+              <select id="filtroSucursal">
+                <option value="">Todas las sucursales</option>
+              </select>
 
-            <select id="filtroEstado">
-              <option value="">Todos los estados</option>
-              <option value="Pendiente">Pendiente</option>
-              <option value="Aprobado">Aprobado</option>
-              <option value="Rechazado">Rechazado</option>
-              <option value="En proceso">En proceso</option>
-              <option value="Atendido">Atendido</option>
-              <option value="Cerrado">Cerrado</option>
-            </select>
+              <select id="filtroDepto"></select>
+
+              <select id="filtroEstado">
+                <option value="">Todos los estados</option>
+                <option value="Pendiente">Pendiente</option>
+                <option value="Aprobado">Aprobado</option>
+                <option value="Rechazado">Rechazado</option>
+                <option value="En proceso">En proceso</option>
+                <option value="Atendido">Atendido</option>
+                <option value="Cerrado">Cerrado</option>
+              </select>
+            </div>
           </div>
 
           <div id="gridTickets" class="cards-grid"></div>
@@ -195,17 +239,21 @@
               <h3 id="detTitulo"></h3>
               <p id="detMeta" class="muted"></p>
             </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarDetalle">Cerrar</button>
+            <div class="detail-actions" style="display:flex;gap:8px;align-items:center;">
+              <button type="button" class="btn btn-secondary btn-sm hidden" id="btnToggleReasignarArea" aria-expanded="false">Reasignar Area</button>
+              <button type="button" class="btn btn-danger-outline btn-sm hidden" id="btnEliminarTicket">Eliminar</button>
+              <button type="button" class="btn btn-secondary btn-sm" id="btnCerrarDetalle">Cerrar</button>
+            </div>
           </div>
 
-          <!-- REASIGNACIÓN DE DEPARTAMENTO Y PRIORIDAD (ADMINISTRADOR) -->
+          <!-- REASIGNACIÓN DE DEPARTAMENTO Y PRIORIDAD (ADMIN / RESPONSABLE) -->
           <div id="adminReasignacionBox" class="reassign-box hidden">
             <div class="form-grid" style="align-items: end;">
               <div class="field">
-                <label for="reasignarDepto">Departamento asignado</label>
+                <label for="reasignarDepto">Departamento a asignar</label>
                 <select id="reasignarDepto"></select>
               </div>
-              <div class="field">
+              <div class="field" id="campoReasignarPrioridad">
                 <label for="reasignarPrioridad">Prioridad</label>
                 <select id="reasignarPrioridad">
                   <option value="Baja">Baja</option>
@@ -213,9 +261,23 @@
                   <option value="Alta">Alta</option>
                 </select>
               </div>
-              <div class="field">
+              <div class="field field-full">
+                <label for="motivoReasignacion">Motivo de reasignación</label>
+                <input type="text" id="motivoReasignacion" placeholder="Ej. No corresponde a Mantenimiento; es falla de POS/Red o Contabilidad..." />
+              </div>
+              <div class="field field-actions">
                 <button type="button" class="btn btn-secondary" id="btnGuardarReasignacion">Guardar cambios</button>
               </div>
+            </div>
+          </div>
+
+          <!-- REAPERTURA DE TICKET (SUCURSAL) -->
+          <div id="sucursalReopenBox" class="reassign-box hidden">
+            <h4>Reabrir ticket por falla recurrente</h4>
+            <p class="muted">Si el problema volvió a presentarse, indica el motivo para reabrir el folio y notificar al área.</p>
+            <div class="reopen-row">
+              <input type="text" id="motivoReapertura" placeholder="Ej. Volvió la fuga en tarja principal durante turno vespertino..." />
+              <button type="button" class="btn btn-primary" id="btnReabrirTicket">Reabrir ticket</button>
             </div>
           </div>
 
@@ -245,11 +307,12 @@
             <ul id="detHistorial" class="timeline"></ul>
           </div>
 
-          <!-- ACTUALIZAR ESTADO (RESPONSABLE / ADMIN) -->
+          <!-- ACTUALIZAR ESTADO Y EVIDENCIAS (RESPONSABLE / ADMIN / SUCURSAL) -->
           <form id="formSeguimiento" class="followup-form hidden">
             <h4>Actualizar estado y agregar observación</h4>
-            <div class="followup-grid">
-              <select id="nuevoEstado">
+
+            <div class="followup-inline-row">
+              <select id="nuevoEstado" class="followup-estado-select">
                 <option value="Pendiente">Pendiente</option>
                 <option value="Aprobado">Aprobado</option>
                 <option value="Rechazado">Rechazado</option>
@@ -258,9 +321,40 @@
                 <option value="Cerrado">Cerrado</option>
               </select>
 
-              <input type="text" id="obsSeguimiento" placeholder="Observación o avance de atención..." required />
+              <div class="obs-attach-bar">
+                <input
+                  type="text"
+                  id="obsSeguimiento"
+                  placeholder="Observación o avance de atención..."
+                  required
+                />
+
+                <input
+                  id="evidenciasSeguimiento"
+                  type="file"
+                  accept="image/*,.pdf"
+                  multiple
+                  class="sr-only-file"
+                />
+                <label
+                  for="evidenciasSeguimiento"
+                  class="attach-clip-btn"
+                  title="Adjuntar evidencia"
+                  aria-label="Adjuntar evidencia"
+                >
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
+                  </svg>
+                  <span id="evidSegCount" class="attach-count hidden">0</span>
+                </label>
+
+                <button type="submit" class="btn btn-primary followup-submit-btn">
+                  Guardar en historial
+                </button>
+              </div>
             </div>
-            <button type="submit" class="btn btn-primary">Guardar en historial</button>
+
+            <div id="previewSeguimiento" class="preview-grid"></div>
           </form>
         </div>
       </section>
@@ -270,7 +364,7 @@
         <div class="card">
           <div class="card-header">
             <h2>Nueva solicitud</h2>
-            <p>Al registrarse, el ticket entra en estado <strong>Pendiente</strong> para revisión del Administrador.</p>
+            <p>Elige el área destino desde el inicio; el ticket quedará asignado a ese departamento para atención inmediata.</p>
           </div>
 
           <form id="formTicket" class="form-grid">
@@ -326,9 +420,35 @@
 
       <!-- PESTAÑA 3: DEPARTAMENTOS, SUCURSALES Y USUARIOS (SOLO ADMIN) -->
       <section id="tab-admin" class="tab-panel">
-        <div class="admin-grid">
+        <div class="admin-mobile-toolbar">
+          <div class="admin-mobile-menu-wrap">
+            <button
+              type="button"
+              class="btn btn-secondary btn-sm admin-options-btn"
+              id="btnOpcionesAdmin"
+              aria-expanded="false"
+              aria-controls="menuOpcionesAdmin"
+            >
+              Opciones
+            </button>
+            <div class="admin-options-menu hidden" id="menuOpcionesAdmin" role="menu">
+              <button type="button" class="admin-option-item active" data-admin-target="departamentos" role="menuitem">
+                Departamentos
+              </button>
+              <button type="button" class="admin-option-item" data-admin-target="sucursales" role="menuitem">
+                Sucursales
+              </button>
+              <button type="button" class="admin-option-item" data-admin-target="usuarios" role="menuitem">
+                Usuarios y permisos
+              </button>
+            </div>
+          </div>
+          <span class="admin-mobile-current" id="adminSeccionActual">Departamentos</span>
+        </div>
+
+        <div class="admin-grid" id="adminGrid">
           <!-- COLUMNA DEPARTAMENTOS -->
-          <div class="card">
+          <div class="card admin-section-card is-mobile-active" data-admin-section="departamentos">
             <div class="card-header section-header-row">
               <div>
                 <h2>Departamentos</h2>
@@ -361,7 +481,7 @@
           </div>
 
           <!-- COLUMNA SUCURSALES -->
-          <div class="card">
+          <div class="card admin-section-card" data-admin-section="sucursales">
             <div class="card-header section-header-row">
               <div>
                 <h2>Sucursales</h2>
@@ -375,6 +495,11 @@
                 <label for="nuevaSucursalNombre">Nombre de la sucursal *</label>
                 <input type="text" id="nuevaSucursalNombre" placeholder="Ej. Colima Norte, Sendero..." required />
               </div>
+              <div class="field">
+                <label for="nuevaSucursalLogo">Logo de la sucursal (opcional)</label>
+                <input type="file" id="nuevaSucursalLogo" accept="image/*" />
+                <div id="previewNuevaSucursalLogo" class="logo-preview-box hidden"></div>
+              </div>
               <div class="form-actions">
                 <button type="button" class="btn btn-secondary btn-sm" id="btnCancelarSucursal">Cancelar</button>
                 <button type="submit" class="btn btn-primary btn-sm">Guardar sucursal</button>
@@ -385,7 +510,7 @@
           </div>
 
           <!-- COLUMNA USUARIOS -->
-          <div class="card">
+          <div class="card admin-section-card" data-admin-section="usuarios">
             <div class="card-header section-header-row">
               <div>
                 <h2>Usuarios y permisos</h2>
@@ -433,6 +558,17 @@
           </div>
         </div>
       </section>
+
+      <!-- PESTAÑA 4: PAPELERA (SOLO ADMIN) -->
+      <section id="tab-papelera" class="tab-panel">
+        <div class="card">
+          <div class="card-header">
+            <h2>Papelera de tickets</h2>
+            <p>Los tickets eliminados permanecen aquí 15 días antes de borrarse definitivamente.</p>
+          </div>
+          <div id="gridPapelera" class="cards-grid"></div>
+        </div>
+      </section>
     </main>
   </div>
 
@@ -476,6 +612,11 @@
         <div class="field">
           <label for="editSucursalNombre">Nombre de la sucursal *</label>
           <input type="text" id="editSucursalNombre" required />
+        </div>
+        <div class="field">
+          <label for="editSucursalLogo">Cambiar logo de la sucursal (opcional)</label>
+          <input type="file" id="editSucursalLogo" accept="image/*" />
+          <div id="previewEditSucursalLogo" class="logo-preview-box hidden"></div>
         </div>
         <div class="modal-actions">
           <button type="button" class="btn btn-secondary" id="btnCancelarModalSucursal">Cancelar</button>
@@ -542,7 +683,7 @@
 
   <div id="syncIndicator" class="sync-bar hidden" role="status" aria-live="polite">
     <span class="spinner"></span>
-    <span id="syncText">Sincronizando con Google Sheets...</span>
+    <span id="syncText">Sincronizando con Supabase...</span>
   </div>
 
   <!-- MODAL VISOR DE EVIDENCIA -->
@@ -560,7 +701,26 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
-  <script src="admin.js"></script>
+  <div id="netToast" class="net-toast hidden" role="alert" aria-live="assertive">
+    <span id="netToastText">Sin conexión con Supabase.</span>
+    <div class="net-toast-actions">
+      <button type="button" class="btn btn-secondary btn-sm" id="btnReintentarCola">Reintentar</button>
+      <button type="button" class="modal-close" id="btnCerrarNetToast" aria-label="Cerrar aviso">✕</button>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+  <script>
+    if (typeof ExcelJS === "undefined") {
+      document.write('<script src="https://unpkg.com/exceljs@4.4.0/dist/exceljs.min.js"><\/script>');
+    }
+  </script>
+  <script src="JavaScript/api-supabase.js"></script>
+  <script src="JavaScript/auth-ui.js"></script>
+  <script src="JavaScript/tickets-flujo-base.js"></script>
+  <script src="JavaScript/tickets-flujo-detalle.js"></script>
+  <script src="JavaScript/admin.js"></script>
+  
 </body>
 </html>

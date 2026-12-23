@@ -1,5 +1,5 @@
 // URL de implementación web de Google Apps Script:
-const API_URL = "https://script.google.com/macros/s/AKfycbxsM52zhkRml-TbnoH2xlopr6DTKUE5_xU_OAZ8eZqSgoDHXxOqUe4TcPk-r3pGNE7P-g/exec";
+const API_URL = "https://script.google.com/macros/s/AKfycbw_f5hV88wtIXvFuCv-bqjxMVzFa9WNSAcsXbW1IesPSS0Je7mQ33yEju84y-ulylw_wQ/exec";
 
 let departamentos = [
   { id: 1, nombre: "Mantenimiento", responsable: "Resp. Mantenimiento", logoUrl: "" },
@@ -208,19 +208,158 @@ async function ejecutarConCarga(btn, textoCargando, mensajeSync, fn) {
   }
 }
 
-async function enviarAccionAPI(payload) {
+const COLA_PENDIENTES_KEY = "carlsjr_tickets_cola_pendientes_v1";
+let reintentandoCola = false;
+
+function leerColaPendientes() {
+  try {
+    const raw = localStorage.getItem(COLA_PENDIENTES_KEY);
+    const parsed = JSON.parse(raw || "[]");
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function guardarColaPendientes(cola) {
+  try {
+    localStorage.setItem(COLA_PENDIENTES_KEY, JSON.stringify(cola.slice(-40)));
+  } catch (err) {
+    console.warn("No se pudo guardar la cola local:", err);
+  }
+}
+
+function mostrarAvisoRed(mensaje, esAdvertencia = false, mostrarReintentar = true) {
+  const toast = document.getElementById("netToast");
+  const texto = document.getElementById("netToastText");
+  const btnRetry = document.getElementById("btnReintentarCola");
+  if (!toast || !texto) return;
+
+  texto.textContent = mensaje;
+  toast.classList.toggle("is-warn", esAdvertencia);
+  if (btnRetry) btnRetry.classList.toggle("hidden", !mostrarReintentar);
+  toast.classList.remove("hidden");
+}
+
+function ocultarAvisoRed() {
+  const toast = document.getElementById("netToast");
+  if (toast) toast.classList.add("hidden");
+}
+
+function encolarOperacionFallida(payload, motivo = "Error de red") {
+  // Evita encolar solo marcas de lectura si ya hay cambios importantes
+  if (!payload || payload.accion === "marcarNotificacionesLeidas") return;
+
+  const cola = leerColaPendientes();
+  const firma = JSON.stringify({ accion: payload.accion, folio: payload.folio || "", fecha: payload.fecha || "" });
+  const yaExiste = cola.some((item) => item.firma === firma);
+  if (!yaExiste) {
+    cola.push({
+      id: `${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      firma,
+      motivo,
+      payload
+    });
+    guardarColaPendientes(cola);
+  }
+
+  mostrarAvisoRed(
+    `Sin sincronizar con Sheets (${motivo}). Guardado en respaldo local (${cola.length} pendiente${cola.length === 1 ? "" : "s"}).`,
+    false,
+    true
+  );
+}
+
+async function enviarAccionAPI(payload, { reintentarEnCola = true, timeoutMs = 15000 } = {}) {
   if (!API_URL) return null;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
   try {
     const resp = await fetch(API_URL, {
       method: "POST",
-      body: JSON.stringify(payload)
+      body: JSON.stringify(payload),
+      signal: controller.signal
     });
-    return await resp.json();
+
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status}`);
+    }
+
+    const data = await resp.json();
+    if (data && data.ok === false) {
+      throw new Error(data.error || "Respuesta inválida de Apps Script");
+    }
+
+    return data;
   } catch (err) {
+    const esTimeout = err && err.name === "AbortError";
+    const motivo = esTimeout ? "tiempo de espera agotado" : "sin señal o error de red";
     console.error("Error en petición a Apps Script:", err);
+
+    if (reintentarEnCola) {
+      encolarOperacionFallida(payload, motivo);
+    }
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+async function procesarColaPendientes(manual = false) {
+  if (!API_URL || reintentandoCola) return;
+  const cola = leerColaPendientes();
+  if (!cola.length) {
+    ocultarAvisoRed();
+    return;
+  }
+
+  reintentandoCola = true;
+  if (manual) mostrarSync("Reintentando respaldos pendientes...");
+
+  try {
+    const restantes = [];
+    for (const item of cola) {
+      const res = await enviarAccionAPI(item.payload, { reintentarEnCola: false, timeoutMs: 18000 });
+      if (!res || res.ok === false) {
+        restantes.push(item);
+      }
+    }
+
+    guardarColaPendientes(restantes);
+
+    if (restantes.length === 0) {
+      ocultarAvisoRed();
+      await refrescarSilencioso();
+    } else {
+      mostrarAvisoRed(
+        `Aún quedan ${restantes.length} cambio${restantes.length === 1 ? "" : "s"} por sincronizar. Verifica el Wi-Fi de sucursal.`,
+        false,
+        true
+      );
+    }
+  } finally {
+    reintentandoCola = false;
+    if (manual) ocultarSync();
+  }
+}
+
+const btnReintentarCola = document.getElementById("btnReintentarCola");
+const btnCerrarNetToast = document.getElementById("btnCerrarNetToast");
+if (btnReintentarCola) {
+  btnReintentarCola.addEventListener("click", () => procesarColaPendientes(true));
+}
+if (btnCerrarNetToast) {
+  btnCerrarNetToast.addEventListener("click", ocultarAvisoRed);
+}
+
+window.addEventListener("online", () => {
+  if (leerColaPendientes().length > 0) {
+    mostrarAvisoRed("Conexión recuperada. Sincronizando respaldos...", true, false);
+    procesarColaPendientes(false);
+  }
+});
 
 async function cargarDatosDesdeSheets(mostrarIndicador = false) {
   if (!API_URL) return;
@@ -430,6 +569,10 @@ async function iniciarSesion(usuarioObj) {
     renderTarjetasTickets();
     renderNotificaciones();
     if (typeof renderAdminPanel === "function") renderAdminPanel();
+
+    if (typeof leerColaPendientes === "function" && leerColaPendientes().length > 0) {
+      procesarColaPendientes(false);
+    }
   }
 }
 
@@ -721,15 +864,15 @@ formTicket.addEventListener("submit", async (e) => {
       prioridad,
       titulo,
       descripcion,
-      estado: "Pendiente",
+      estado: "Aprobado",
       evidencias: evidenciasPreparadas.map((ev) => ({ ...ev })),
       historial: [
         {
           fecha,
           responsable: sesion.nombre,
           estadoAnterior: "—",
-          estadoNuevo: "Pendiente",
-          observacion: `Ticket creado (${prioridad}) y enviado a revisión del Administrador.`
+          estadoNuevo: "Aprobado",
+          observacion: `Ticket creado (${prioridad}) y asignado directamente a ${departamento} por la sucursal.`
         }
       ]
     };
@@ -746,9 +889,16 @@ formTicket.addEventListener("submit", async (e) => {
     }
 
     tickets.unshift(nuevoTicketLocal);
+  agregarNotificacion({
+      fecha,
+      texto: `Nuevo ticket ${folioFinal} [${prioridad}] asignado a ${departamento} desde ${sucursal}.`,
+      paraRol: "responsable",
+      departamento,
+      sucursal: ""
+    });
     agregarNotificacion({
       fecha,
-      texto: `Nuevo ticket ${folioFinal} [${prioridad}] (${titulo}) en ${sucursal} para ${departamento}.`,
+      texto: `Sucursal ${sucursal} levantó ${folioFinal} directo a ${departamento}.`,
       paraRol: "admin",
       departamento: "",
       sucursal: ""
@@ -809,7 +959,7 @@ function ticketsVisiblesPorRol() {
   if (sesion.rol === "admin") return tickets;
   if (sesion.rol === "sucursal") return tickets.filter((t) => t.sucursal === sesion.sucursal);
   if (sesion.rol === "responsable") {
-    return tickets.filter((t) => t.departamento === sesion.departamento && t.estado !== "Pendiente" && t.estado !== "Rechazado");
+    return tickets.filter((t) => t.departamento === sesion.departamento && t.estado !== "Rechazado");
   }
   return [];
 }
@@ -1000,19 +1150,35 @@ function abrirDetalle(folio) {
   document.getElementById("detDescripcion").textContent = ticket.descripcion;
   renderArchivos(ticket.evidencias, document.getElementById("detEvidencias"));
 
+  const esAdmin = sesion.rol === "admin";
+  const esRespDepto = sesion.rol === "responsable" && sesion.departamento === ticket.departamento;
+  const puedeReasignar = esAdmin || esRespDepto;
+
   const reasignarBox = document.getElementById("adminReasignacionBox");
   if (reasignarBox) {
-    const esAdmin = sesion.rol === "admin";
-    reasignarBox.classList.toggle("hidden", !esAdmin);
-    if (esAdmin) {
+    reasignarBox.classList.toggle("hidden", !puedeReasignar);
+    if (puedeReasignar) {
       poblarSelectDepartamentos(document.getElementById("reasignarDepto"), false);
       document.getElementById("reasignarDepto").value = ticket.departamento;
       document.getElementById("reasignarPrioridad").value = prio;
+      const campoPrio = document.getElementById("campoReasignarPrioridad");
+      if (campoPrio) campoPrio.classList.toggle("hidden", !esAdmin);
+      const inpMotivo = document.getElementById("motivoReasignacion");
+      if (inpMotivo) inpMotivo.value = "";
     }
   }
 
+  const reopenBox = document.getElementById("sucursalReopenBox");
+  if (reopenBox) {
+    const esSucursalDuena = sesion.rol === "sucursal" && sesion.sucursal === ticket.sucursal;
+    const estadosReabribles = ["Cerrado", "Atendido", "Rechazado"];
+    reopenBox.classList.toggle("hidden", !(esSucursalDuena && estadosReabribles.includes(ticket.estado)));
+    const inpReabrir = document.getElementById("motivoReapertura");
+    if (inpReabrir) inpReabrir.value = "";
+  }
+
   const approvalBox = document.getElementById("adminApprovalBox");
-  const mostrarAprobacion = sesion.rol === "admin" && ticket.estado === "Pendiente";
+  const mostrarAprobacion = esAdmin && ticket.estado === "Pendiente";
   approvalBox.classList.toggle("hidden", !mostrarAprobacion);
   document.getElementById("obsAprobacion").value = "";
 
@@ -1025,7 +1191,7 @@ function abrirDetalle(folio) {
   });
 
   const formSeg = document.getElementById("formSeguimiento");
-  const puedeActualizar = sesion.rol === "admin" || sesion.rol === "responsable";
+  const puedeActualizar = esAdmin || esRespDepto;
   formSeg.classList.toggle("hidden", !puedeActualizar);
   if (puedeActualizar) {
     document.getElementById("nuevoEstado").value = ticket.estado;
@@ -1037,16 +1203,29 @@ function abrirDetalle(folio) {
 const btnGuardarReasignacion = document.getElementById("btnGuardarReasignacion");
 if (btnGuardarReasignacion) {
   btnGuardarReasignacion.addEventListener("click", async () => {
-    if (!folioSeleccionado || !sesion || sesion.rol !== "admin") return;
+    if (!folioSeleccionado || !sesion) return;
     const ticket = tickets.find((t) => t.folio === folioSeleccionado);
     if (!ticket) return;
 
+    const esAdmin = sesion.rol === "admin";
+    const esRespDepto = sesion.rol === "responsable" && sesion.departamento === ticket.departamento;
+    if (!esAdmin && !esRespDepto) return;
+
     const nuevoDepto = document.getElementById("reasignarDepto").value;
-    const nuevaPrio = normalizarPrioridad(document.getElementById("reasignarPrioridad").value);
+    const nuevaPrio = esAdmin
+      ? normalizarPrioridad(document.getElementById("reasignarPrioridad").value)
+      : normalizarPrioridad(ticket.prioridad);
+    const motivo = (document.getElementById("motivoReasignacion")?.value || "").trim();
+
     const deptoAnterior = ticket.departamento;
     const prioAnterior = normalizarPrioridad(ticket.prioridad);
 
     if (!nuevoDepto || (nuevoDepto === deptoAnterior && nuevaPrio === prioAnterior)) {
+      return;
+    }
+
+    if (nuevoDepto !== deptoAnterior && !motivo && !esAdmin) {
+      alert("Indica el motivo por el cual reasignas el ticket a otro departamento.");
       return;
     }
 
@@ -1058,6 +1237,9 @@ if (btnGuardarReasignacion) {
       const cambios = [];
       if (nuevoDepto !== deptoAnterior) cambios.push(`Departamento: ${deptoAnterior} → ${nuevoDepto}`);
       if (nuevaPrio !== prioAnterior) cambios.push(`Prioridad: ${prioAnterior} → ${nuevaPrio}`);
+      const obs = motivo
+        ? `${cambios.join(" • ")} — Motivo: ${motivo}`
+        : `Actualización de asignación: ${cambios.join(" • ")}.`;
 
       ticket.historial = ticket.historial || [];
       ticket.historial.push({
@@ -1065,21 +1247,41 @@ if (btnGuardarReasignacion) {
         responsable: sesion.nombre,
         estadoAnterior: ticket.estado,
         estadoNuevo: ticket.estado,
-        observacion: `Actualización de asignación: ${cambios.join(" • ")}.`
+        observacion: obs
       });
 
       if (nuevoDepto !== deptoAnterior) {
         agregarNotificacion({
           fecha,
-          texto: `Ticket ${ticket.folio} reasignado al departamento ${nuevoDepto}.`,
+          texto: `Ticket ${ticket.folio} reasignado de ${deptoAnterior} a ${nuevoDepto}${motivo ? ` (${motivo})` : ""}.`,
           paraRol: "responsable",
           departamento: nuevoDepto,
           sucursal: ""
         });
+        agregarNotificacion({
+          fecha,
+          texto: `Ticket ${ticket.folio} reasignado de ${deptoAnterior} a ${nuevoDepto} por ${sesion.nombre}.`,
+          paraRol: "admin",
+          departamento: "",
+          sucursal: ""
+        });
+      }
+
+      agregarNotificacion({
+        fecha,
+        texto: `Tu ticket ${ticket.folio} fue reasignado a ${nuevoDepto}.`,
+        paraRol: "sucursal",
+        departamento: "",
+        sucursal: ticket.sucursal
+      });
+
+      if (esRespDepto && nuevoDepto !== deptoAnterior) {
+        folioSeleccionado = null;
+        document.getElementById("panelDetalle").classList.add("hidden");
       }
 
       renderTarjetasTickets();
-      abrirDetalle(folioSeleccionado);
+      if (folioSeleccionado) abrirDetalle(folioSeleccionado);
       renderNotificaciones();
 
       if (API_URL) {
@@ -1089,7 +1291,70 @@ if (btnGuardarReasignacion) {
           departamento: nuevoDepto,
           prioridad: nuevaPrio,
           responsable: sesion.nombre,
-          observacion: `Actualización de asignación: ${cambios.join(" • ")}.`,
+          observacion: obs,
+          fecha
+        });
+      }
+    });
+  });
+}
+
+const btnReabrirTicket = document.getElementById("btnReabrirTicket");
+if (btnReabrirTicket) {
+  btnReabrirTicket.addEventListener("click", async () => {
+    if (!folioSeleccionado || !sesion || sesion.rol !== "sucursal") return;
+    const ticket = tickets.find((t) => t.folio === folioSeleccionado);
+    if (!ticket || ticket.sucursal !== sesion.sucursal) return;
+
+    const motivo = (document.getElementById("motivoReapertura")?.value || "").trim();
+    if (!motivo) {
+      alert("Escribe el motivo de la reapertura antes de continuar.");
+      return;
+    }
+
+    await ejecutarConCarga(btnReabrirTicket, "Reabriendo...", "Reabriendo ticket en Google Sheets...", async () => {
+      const estadoAnterior = ticket.estado;
+      const estadoNuevo = "En proceso";
+      const fecha = fechaActual();
+      const observacion = `Reabierto por sucursal: ${motivo}`;
+
+      ticket.estado = estadoNuevo;
+      ticket.historial = ticket.historial || [];
+      ticket.historial.push({
+        fecha,
+        responsable: sesion.nombre,
+        estadoAnterior,
+        estadoNuevo,
+        observacion
+      });
+
+      agregarNotificacion({
+        fecha,
+        texto: `Ticket ${ticket.folio} REABIERTO por ${ticket.sucursal}: ${motivo}`,
+        paraRol: "responsable",
+        departamento: ticket.departamento,
+        sucursal: ""
+      });
+      agregarNotificacion({
+        fecha,
+        texto: `Ticket ${ticket.folio} (${ticket.sucursal}) reabierto para ${ticket.departamento}.`,
+        paraRol: "admin",
+        departamento: "",
+        sucursal: ""
+      });
+
+      renderTarjetasTickets();
+      abrirDetalle(folioSeleccionado);
+      renderNotificaciones();
+
+      if (API_URL) {
+        await enviarAccionAPI({
+          accion: "actualizarEstado",
+          folio: ticket.folio,
+          estadoAnterior,
+          estadoNuevo,
+          responsable: sesion.nombre,
+          observacion,
           fecha
         });
       }
@@ -1173,7 +1438,7 @@ async function cambiarEstadoTicket(folio, nuevoEstado, observacion, btnTrigger =
     if (API_URL) {
       await enviarAccionAPI({
         accion: "actualizarEstado",
-        folio,
+        folio: ticket.folio,
         estadoAnterior,
         estadoNuevo: nuevoEstado,
         responsable: sesion.nombre,
